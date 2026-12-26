@@ -1,0 +1,236 @@
+openapi: 3.0.3
+info:
+  title: BuildReceipt Receipt Calculator API
+  version: 1.0.0
+  description: |
+    A free JSON API for the arithmetic behind a receipt: line items,
+    discount, tax (applied after discount), total, change, and balance due.
+    No API key, no account. It is a pure function — requests are calculated
+    and forgotten; nothing is stored. Rounding is half-up to cents at each
+    step. Partial payments return both `change` and `balanceDue`; one of
+    them is always 0.
+
+    Built by Jimmy at BuildReceipt. For a printable receipt in the browser
+    (free, no sign-up, no watermark, processed locally), see the
+    [blank receipt template](https://buildreceipt.com/blank-receipt-template).
+    Why tax is applied after discount, and other ways receipt totals go
+    wrong, is documented in
+    [receipt math errors](https://buildreceipt.com/receipt-math-errors),
+    based on testing 14 receipt generators.
+  contact:
+    name: Jimmy
+    url: https://buildreceipt.com/blank-receipt-template
+    email: contact@buildreceipt.com
+  license:
+    name: Free for reasonable use
+    url: https://buildreceipt.com/api-docs
+  x-logo:
+    url: https://buildreceipt.com/favicon.ico
+servers:
+  - url: https://buildreceipt.com
+paths:
+  /api/receipt-calc:
+    post:
+      operationId: calculateReceipt
+      summary: Calculate a receipt from line items
+      description: >
+        Computes subtotal, discount, taxable amount, tax, total, change and
+        balance due. At most 200 items. Invalid input returns HTTP 400 with
+        an error code and message.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReceiptRequest'
+            example:
+              items:
+                - name: Coffee
+                  qty: 2
+                  unitPrice: 4.50
+                - name: Bagel
+                  qty: 1
+                  unitPrice: 3.00
+              discountPercent: 10
+              taxRatePercent: 8.25
+              amountPaid: 20
+              currency: USD
+      responses:
+        '200':
+          description: Calculated receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptResponse'
+              example:
+                ok: true
+                currency: USD
+                items:
+                  - name: Coffee
+                    qty: 2
+                    unitPrice: 4.5
+                    lineTotal: 9
+                  - name: Bagel
+                    qty: 1
+                    unitPrice: 3
+                    lineTotal: 3
+                subtotal: 12
+                discountPercent: 10
+                discount: 1.2
+                taxable: 10.8
+                taxRatePercent: 8.25
+                tax: 0.89
+                total: 11.69
+                amountPaid: 20
+                change: 8.31
+                balanceDue: 0
+                rounding: half-up to cents, tax applied after discount
+                docs: https://buildreceipt.com/api-docs
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      operationId: calculateReceiptQuick
+      summary: Quick receipt check with query parameters
+      description: >
+        Items are `qty x unitPrice` pairs, comma-separated, for example
+        `items=2x4.50,1x3.00`.
+      parameters:
+        - name: items
+          in: query
+          required: true
+          schema:
+            type: string
+          example: 2x4.50,1x3.00
+        - name: discountPercent
+          in: query
+          schema:
+            type: number
+            minimum: 0
+            maximum: 100
+        - name: taxRatePercent
+          in: query
+          schema:
+            type: number
+            minimum: 0
+            maximum: 100
+          example: 8.25
+        - name: amountPaid
+          in: query
+          schema:
+            type: number
+            minimum: 0
+          example: 20
+        - name: currency
+          in: query
+          schema:
+            type: string
+          example: USD
+      responses:
+        '200':
+          description: Calculated receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptResponse'
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  schemas:
+    LineItem:
+      type: object
+      required: [qty, unitPrice]
+      properties:
+        name:
+          type: string
+          example: Coffee
+        qty:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          example: 2
+        unitPrice:
+          type: number
+          minimum: 0
+          example: 4.50
+    ReceiptRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/LineItem'
+        discountPercent:
+          type: number
+          minimum: 0
+          maximum: 100
+          example: 10
+        taxRatePercent:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Applied to the discounted subtotal.
+          example: 8.25
+        amountPaid:
+          type: number
+          minimum: 0
+          example: 20
+        currency:
+          type: string
+          description: Echoed back in the response; no conversion is done.
+          example: USD
+    ReceiptResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          example: true
+        currency:
+          type: string
+          example: USD
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              qty: { type: number }
+              unitPrice: { type: number }
+              lineTotal: { type: number }
+        subtotal: { type: number, example: 12 }
+        discountPercent: { type: number, example: 10 }
+        discount: { type: number, example: 1.2 }
+        taxable: { type: number, example: 10.8 }
+        taxRatePercent: { type: number, example: 8.25 }
+        tax: { type: number, example: 0.89 }
+        total: { type: number, example: 11.69 }
+        amountPaid: { type: number, example: 20 }
+        change: { type: number, example: 8.31 }
+        balanceDue: { type: number, example: 0 }
+        rounding:
+          type: string
+          example: half-up to cents, tax applied after discount
+        docs:
+          type: string
+          format: uri
+          example: https://buildreceipt.com/api-docs
+    ErrorResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code: { type: string, example: INVALID_QTY }
+            message: { type: string, example: 'items[0].qty must be > 0' }
